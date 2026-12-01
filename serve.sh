@@ -20,6 +20,9 @@ case "$PRESET" in
       --tensor-parallel-size "${TP:-8}" \
       --kv-cache-dtype fp8 \
       --max-num-seqs 16 \
+      --reasoning-parser nemotron_v3 \
+      --enable-auto-tool-choice \
+      --tool-call-parser qwen3_coder \
       --port "$PORT"
     ;;
   gemma)
@@ -29,6 +32,8 @@ case "$PRESET" in
       --tensor-parallel-size "${TP:-1}" \
       --max-model-len "${MAX_LEN:-32768}" \
       --reasoning-parser gemma4 \
+      --enable-auto-tool-choice \
+      --tool-call-parser gemma4 \
       --port "$PORT"
     ;;
   *)
