@@ -1,17 +1,38 @@
 #!/usr/bin/env bash
-# Launch Nemotron 3 Ultra behind vLLM's OpenAI-compatible API.
-# Run this on a Linux GPU box: NVFP4 needs 4x B200/GB200 or 8x H100;
-# BF16 needs 8x B200/H200 or 16x H100.
+# Launch a code model behind vLLM's OpenAI-compatible API.
+#
+#   ./serve.sh nemotron   Nemotron 3 Ultra (NVFP4: 4x B200/GB200 or 8x H100;
+#                         BF16: 8x B200/H200 or 16x H100)
+#   ./serve.sh gemma      Gemma 4 31B IT (1x 80GB GPU, or TP=2 on 2x A100/H100)
+#
+# MODEL, TP and PORT can be overridden from the environment.
 set -euo pipefail
 
-MODEL="${MODEL:-nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-NVFP4}"
-TP="${TP:-8}"
+PRESET="${1:-nemotron}"
 PORT="${PORT:-8000}"
 
-vllm serve "$MODEL" \
-  --served-model-name nemotron-3-ultra \
-  --trust-remote-code \
-  --tensor-parallel-size "$TP" \
-  --kv-cache-dtype fp8 \
-  --max-num-seqs 16 \
-  --port "$PORT"
+case "$PRESET" in
+  nemotron)
+    MODEL="${MODEL:-nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-NVFP4}"
+    exec vllm serve "$MODEL" \
+      --served-model-name nemotron-3-ultra \
+      --trust-remote-code \
+      --tensor-parallel-size "${TP:-8}" \
+      --kv-cache-dtype fp8 \
+      --max-num-seqs 16 \
+      --port "$PORT"
+    ;;
+  gemma)
+    MODEL="${MODEL:-google/gemma-4-31B-it}"
+    exec vllm serve "$MODEL" \
+      --served-model-name gemma-4-31b \
+      --tensor-parallel-size "${TP:-1}" \
+      --max-model-len "${MAX_LEN:-32768}" \
+      --reasoning-parser gemma4 \
+      --port "$PORT"
+    ;;
+  *)
+    echo "usage: $0 [nemotron|gemma]" >&2
+    exit 1
+    ;;
+esac
