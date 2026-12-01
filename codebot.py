@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Terminal code assistant backed by Nemotron 3 Ultra served with vLLM.
+"""Terminal code assistant backed by a vLLM-served model (Nemotron 3 Ultra or Gemma 4 31B).
 
 Usage:
   pip install openai
   export VLLM_URL=http://<gpu-host>:8000/v1   # default: http://localhost:8000/v1
-  python codebot.py
+  python codebot.py                           # uses whichever model the server is serving
+  MODEL=gemma-4-31b python codebot.py         # or pick one explicitly
 
 Commands inside the chat:
   /add <path>   attach a file's contents to the conversation
@@ -20,7 +21,7 @@ from pathlib import Path
 from openai import OpenAI
 
 BASE_URL = os.environ.get("VLLM_URL", "http://localhost:8000/v1")
-MODEL = os.environ.get("MODEL", "nemotron-3-ultra")
+MODEL = os.environ.get("MODEL")
 SYSTEM_PROMPT = (
     "You are an expert software engineer and coding assistant. Write correct, "
     "idiomatic, well-structured code. When you return code, put it in fenced "
@@ -30,9 +31,15 @@ SYSTEM_PROMPT = (
 client = OpenAI(base_url=BASE_URL, api_key=os.environ.get("VLLM_API_KEY", "EMPTY"))
 
 
-def stream_reply(messages):
+def resolve_model():
+    if MODEL:
+        return MODEL
+    return client.models.list().data[0].id
+
+
+def stream_reply(model, messages):
     stream = client.chat.completions.create(
-        model=MODEL,
+        model=model,
         messages=messages,
         temperature=0.2,
         max_tokens=8192,
@@ -57,7 +64,11 @@ def last_code_block(text):
 def main():
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     last_reply = ""
-    print(f"Nemotron code bot ({MODEL} @ {BASE_URL}). /exit to quit.")
+    try:
+        model = resolve_model()
+    except Exception as e:
+        sys.exit(f"Could not reach vLLM at {BASE_URL}: {e}")
+    print(f"Code bot ({model} @ {BASE_URL}). /exit to quit.")
 
     while True:
         try:
@@ -100,7 +111,7 @@ def main():
 
         messages.append({"role": "user", "content": user})
         try:
-            last_reply = stream_reply(messages)
+            last_reply = stream_reply(model, messages)
         except Exception as e:
             messages.pop()
             print(f"Request failed: {e}", file=sys.stderr)
