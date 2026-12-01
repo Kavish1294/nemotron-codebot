@@ -46,6 +46,23 @@ Old turns are dropped when the conversation passes `CONTEXT_BUDGET` tokens
 
 Chat commands: `/add <path>`, `/save <path>`, `/context`, `/clear`, `/exit`.
 
+## Web UI
+
+Start the API server (below) and open http://127.0.0.1:8080/ in a browser:
+
+```bash
+export VLLM_URL=http://<gpu-host>:8000/v1
+CODEBOT_API_TOKEN=secret python api.py ~/code/myproject
+```
+
+Chat with the bot about the project; tool calls show up as collapsible steps,
+and proposed edits appear as a diff (commands as the command line) with
+**Apply/Run** and **Decline** buttons. Nothing changes until you click one. If the
+server has a token, the page asks for it once and remembers it in the browser.
+The conversation survives a page reload; **New chat** starts over.
+
+The page is a single file, `web/index.html`, with no build step or external dependencies. It only talks to the REST API, so it works the same with the Python and C++ servers.
+
 ## REST API (FastAPI)
 
 `api.py` serves the same bot over HTTP, for editors, scripts or a web UI.
