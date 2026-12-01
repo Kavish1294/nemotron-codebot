@@ -86,8 +86,13 @@ class Agent:
             raise AgentBusy("no action is waiting for approval")
         call, action = self.pending
         self.pending = None
-        result = action.apply() if approved else (
-            "The user declined this action. Ask them what they want instead.")
+        result = "The user declined this action. Ask them what they want instead."
+        if approved:
+            try:
+                result = action.apply()
+            except BaseException:  # e.g. Ctrl-C during a command
+                self._rollback()
+                raise
         self._add_result(call, result)
         return self._run([{"tool": call["name"], "arguments": action.arguments,
                            "approved": approved, "result": result}])
