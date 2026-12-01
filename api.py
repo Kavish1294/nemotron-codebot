@@ -12,7 +12,7 @@ Usage:
   python api.py ~/code/myproject                    # serves on 127.0.0.1:8080
   CODEBOT_API_TOKEN=secret python api.py ...        # require "Authorization: Bearer secret"
 
-Interactive docs at http://127.0.0.1:8080/docs.
+Web UI at http://127.0.0.1:8080/, interactive API docs at /docs.
 """
 import argparse
 import os
@@ -20,7 +20,8 @@ import threading
 import uuid
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 import llm
@@ -28,6 +29,7 @@ from agent import Agent, AgentBusy, estimate_tokens
 from tools import Toolbox
 
 CONTEXT_BUDGET = int(os.environ.get("CONTEXT_BUDGET", "24000"))
+WEB_UI = Path(__file__).parent / "web" / "index.html"
 
 
 class MessageIn(BaseModel):
@@ -54,7 +56,13 @@ def create_app(root, complete, model, token=None):
         if token and authorization != f"Bearer {token}":
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing or wrong bearer token")
 
-    app = FastAPI(title="Code bot API", dependencies=[Depends(check_token)])
+    app = FastAPI(title="Code bot API")
+    # Everything except the static web UI needs the token; the page asks for it.
+    api = APIRouter(dependencies=[Depends(check_token)])
+
+    @app.get("/", include_in_schema=False)
+    def web_ui():
+        return FileResponse(WEB_UI)
 
     def get_session(session_id):
         with sessions_lock:
@@ -76,11 +84,11 @@ def create_app(root, complete, model, token=None):
         finally:
             s.lock.release()
 
-    @app.get("/health")
+    @api.get("/health")
     def health():
         return {"status": "ok", "model": model, "root": str(root)}
 
-    @app.post("/sessions", status_code=status.HTTP_201_CREATED)
+    @api.post("/sessions", status_code=status.HTTP_201_CREATED)
     def create_session():
         session_id = uuid.uuid4().hex
         agent = Agent(complete, Toolbox(root), CONTEXT_BUDGET)
@@ -88,7 +96,7 @@ def create_app(root, complete, model, token=None):
             sessions[session_id] = Session(agent)
         return {"id": session_id, "root": str(root)}
 
-    @app.get("/sessions/{session_id}")
+    @api.get("/sessions/{session_id}")
     def read_session(session_id: str):
         agent = get_session(session_id).agent
         return {
@@ -99,22 +107,23 @@ def create_app(root, complete, model, token=None):
             "context_budget": CONTEXT_BUDGET,
         }
 
-    @app.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+    @api.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_session(session_id: str):
         with sessions_lock:
             if sessions.pop(session_id, None) is None:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "no such session")
 
-    @app.post("/sessions/{session_id}/messages")
+    @api.post("/sessions/{session_id}/messages")
     def send_message(session_id: str, body: MessageIn):
         s = get_session(session_id)
         return step(s, s.agent.send, body.content)
 
-    @app.post("/sessions/{session_id}/approval")
+    @api.post("/sessions/{session_id}/approval")
     def approve(session_id: str, body: ApprovalIn):
         s = get_session(session_id)
         return step(s, s.agent.resolve, body.approve)
 
+    app.include_router(api)
     return app
 
 
