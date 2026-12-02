@@ -1,0 +1,3 @@
+{
+  "prompt": "Running `python3 app.py` crashes. Find out why and fix it so it prints the configured greeting."
+}

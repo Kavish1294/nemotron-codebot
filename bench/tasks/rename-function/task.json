@@ -1,0 +1,3 @@
+{
+  "prompt": "Rename the function get_usr to get_user everywhere in the project, including every call site."
+}

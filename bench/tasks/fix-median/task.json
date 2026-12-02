@@ -1,0 +1,3 @@
+{
+  "prompt": "The tests in test_stats.py fail. Find the bug in stats.py and fix it."
+}
